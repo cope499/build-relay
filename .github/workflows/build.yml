@@ -2,7 +2,7 @@ name: Build & TestFlight
 
 on:
   push:
-    branches: [main]
+    branches: [filpan]
   workflow_dispatch:
 
 jobs:
@@ -46,10 +46,10 @@ jobs:
           BUILD_NO=$(( ${{ github.run_number }} + 1000 ))
           xcodebuild -quiet \
             -project SpeedVolume.xcodeproj \
-            -scheme SpeedVolume \
+            -scheme MOTIVE \
             -configuration Release \
             -destination 'generic/platform=iOS' \
-            -archivePath "$PWD/build/SpeedVolume.xcarchive" \
+            -archivePath "$PWD/build/MOTIVE.xcarchive" \
             -allowProvisioningUpdates \
             -authenticationKeyPath "$HOME/private_keys/AuthKey_${ASC_KEY_ID}.p8" \
             -authenticationKeyID "$ASC_KEY_ID" \
@@ -81,7 +81,7 @@ jobs:
           </plist>
           PLIST
           xcodebuild -quiet -exportArchive \
-            -archivePath "$PWD/build/SpeedVolume.xcarchive" \
+            -archivePath "$PWD/build/MOTIVE.xcarchive" \
             -exportPath "$PWD/build/export" \
             -exportOptionsPlist ExportOptions.plist \
             -allowProvisioningUpdates \
