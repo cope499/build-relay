@@ -1,0 +1,71 @@
+name: M1 unsigned archive audit
+on:
+  push:
+    branches: [m1-relay-verify]
+    paths: ['m1-verify/payload.age']
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    if: github.repository == 'cope499/build-relay' && github.ref == 'refs/heads/m1-relay-verify' && !github.event.deleted
+    strategy:
+      fail-fast: false
+      matrix:
+        scheme: [SpeedVolume, MOTIVE]
+    runs-on: macos-latest
+    timeout-minutes: 35
+    env:
+      SCHEME: ${{ matrix.scheme }}
+    steps:
+      - name: Checkout relay tooling
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Install age and XcodeGen
+        run: brew install age xcodegen
+      - name: Decrypt dedicated ciphertext into private runner space
+        shell: bash
+        env:
+          AGE_PRIVATE_KEY: ${{ secrets.AGE_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          umask 077
+          work="$(mktemp -d "$RUNNER_TEMP/m1.XXXXXX")"
+          printf 'M1_TEMP=%s\n' "$work" >> "$GITHUB_ENV"
+          k="$work/identity"
+          trap 'rm -f "$k"' EXIT
+          [[ -s m1-verify/payload.age && $(wc -c <m1-verify/payload.age) -le 67108864 ]]
+          [[ -n "$AGE_PRIVATE_KEY" ]]
+          printf '%s' "$AGE_PRIVATE_KEY" > "$k"
+          unset AGE_PRIVATE_KEY
+          age -d -i "$k" -o "$work/snapshot.tar.gz" m1-verify/payload.age >/dev/null 2>&1
+      - name: Restore and attest pinned M1 snapshots
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          python3 m1-relay/snapshot.py restore "$M1_TEMP/snapshot.tar.gz" "$M1_TEMP/src" >"$M1_TEMP/restore.log" 2>&1
+          rm -f "$M1_TEMP/snapshot.tar.gz"
+      - name: Generate project
+        shell: bash
+        run: bash m1-relay/verify.sh generate
+      - name: Archive unsigned device product
+        shell: bash
+        run: bash m1-relay/verify.sh archive
+      - name: Audit archive with unchanged private verifier
+        shell: bash
+        run: bash m1-relay/verify.sh audit
+      - name: Report outcome without private logs
+        if: always()
+        shell: bash
+        env:
+          M1_STATUS: ${{ job.status }}
+        run: |
+          printf 'M1 | %s | unsigned | %s | source `5bdabaa2e59faaf069f845c1c7835516a5e5df6b` | relay `%s`\n' "$SCHEME" "$M1_STATUS" "$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+      - name: Remove ephemeral files
+        if: always()
+        shell: bash
+        run: |
+          case "${M1_TEMP:-}" in "$RUNNER_TEMP"/m1.*) rm -rf -- "$M1_TEMP";; esac
