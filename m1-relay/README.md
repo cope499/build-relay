@@ -7,8 +7,8 @@ Two independent macOS jobs must pass: **SpeedVolume** and **MOTIVE**. Each job r
 |Input|Pin|
 |---|---|
 |Source repository / PR|private `cope499/speed-volume` #85, head `astra/music-shell-m1`, base branch `music-shell`|
-|Source commit| `5bdabaa2e59faaf069f845c1c7835516a5e5df6b` |
-|Source Git tree| `aa0841d145f36b2e3995d1282a8443c75fa242c9` |
+|Source commit| `204f83d82b35c24ee04e455cf2300ee6a3c12e9d` |
+|Source Git tree| `3e32fca7ef84032269426f741746d906b0dfa6a9` |
 |Auditor baseline commit| `c237a9c631760c642205ae454ded431d29597603` |
 |Baseline Git tree| `6ea11129de405d700e47684b2a7a1f1ab0ea6cb3` |
 

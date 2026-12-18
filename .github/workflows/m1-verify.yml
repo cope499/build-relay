@@ -63,7 +63,7 @@ jobs:
         env:
           M1_STATUS: ${{ job.status }}
         run: |
-          printf 'M1 | %s | unsigned | %s | source `5bdabaa2e59faaf069f845c1c7835516a5e5df6b` | relay `%s`\n' "$SCHEME" "$M1_STATUS" "$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+          printf 'M1 | %s | unsigned | %s | source `204f83d82b35c24ee04e455cf2300ee6a3c12e9d` | relay `%s`\n' "$SCHEME" "$M1_STATUS" "$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
       - name: Remove ephemeral files
         if: always()
         shell: bash

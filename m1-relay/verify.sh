@@ -18,7 +18,7 @@ cd "${M1_TEMP:?}/src"
       ;;
     audit)
       args=()
-      if [[ "$SCHEME" == MOTIVE ]]; then args+=(--public-id jp.cope499.motive); fi
+      if [[ "$SCHEME" == MOTIVE ]]; then args+=(--public-id jp.cope499.filpan); fi
       # Empty arrays + nounset are not portable to Apple's Bash 3.2.
       python3 Tests/MusicShellM1/audit_archive.py --scheme "$SCHEME" \
         --archive "$M1_TEMP/app.xcarchive" --evidence "$M1_TEMP/evidence" \

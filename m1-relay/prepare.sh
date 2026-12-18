@@ -27,7 +27,7 @@ matches_origin "$(git -C "$relay" remote get-url --push --all origin)" build-rel
 : "${M1_AGE_RECIPIENT:?Supply the existing TestFlight age PUBLIC recipient}"
 case "$M1_AGE_RECIPIENT" in age1*) ;; *) echo 'Expected native age PUBLIC recipient' >&2; exit 2;; esac
 head="$(git -C "$repo" rev-parse --verify "refs/remotes/origin/astra/music-shell-m1^{commit}")"
-[[ "$head" == "5bdabaa2e59faaf069f845c1c7835516a5e5df6b" ]] ||
+[[ "$head" == "204f83d82b35c24ee04e455cf2300ee6a3c12e9d" ]] ||
   { echo 'PR #85 head moved; review and update pins privately first' >&2; exit 1; }
 mkdir -p "$relay/m1-verify"
 tmp="$(mktemp "$relay/m1-verify/.m1-cipher.XXXXXX")"
