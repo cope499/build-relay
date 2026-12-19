@@ -1,0 +1,67 @@
+name: Render Probe
+
+on:
+  workflow_dispatch:
+
+jobs:
+  probe:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install tools
+        run: brew install age xcodegen
+
+      - name: Select newest Xcode
+        run: |
+          NEWEST=$(ls -d /Applications/Xcode_*.app 2>/dev/null | sort -V | tail -1)
+          if [ -n "$NEWEST" ]; then
+            echo "Selecting $NEWEST"
+            sudo xcode-select -s "$NEWEST"
+          fi
+          xcodebuild -version
+          xcrun simctl list devices available | grep -i iphone | head -20
+
+      - name: Decrypt payloads
+        env:
+          AGE_PRIVATE_KEY: ${{ secrets.AGE_PRIVATE_KEY }}
+        run: |
+          KEYFILE="$RUNNER_TEMP/age-key.txt"
+          chmod 600 "$KEYFILE" 2>/dev/null || true
+          printf '%s' "$AGE_PRIVATE_KEY" > "$KEYFILE"
+          echo "AGE_KEYFILE=$KEYFILE" >> "$GITHUB_ENV"
+          age -d -i "$KEYFILE" -o probe-payload.tar.gz probe-payload.age
+          tar -xzf probe-payload.tar.gz
+          rm -f probe-payload.tar.gz probe-payload.age
+          ls Sources Tools/RenderProbe
+
+      - name: Pick simulator device
+        run: |
+          if xcrun simctl list devices available | grep -q "iPhone 17 Pro"; then
+            echo "PROBE_DEVICE=iPhone 17 Pro" >> "$GITHUB_ENV"
+          elif xcrun simctl list devices available | grep -q "iPhone 16 Pro"; then
+            echo "PROBE_DEVICE=iPhone 16 Pro" >> "$GITHUB_ENV"
+          else
+            echo "No 1206x2622 Pro simulator available" >&2
+            exit 1
+          fi
+
+      - name: Run probe
+        env:
+          AGE_RECIPIENT: age1cs5j0c3pndf39cqyrdpxkqphvewk64ex23efh2kn80ehra4z73dsdkhmju
+        run: |
+          set +e
+          bash Tools/RenderProbe/run.sh case.age "$AGE_KEYFILE" "$AGE_RECIPIENT" "$PWD/out" 2>&1 | tee probe-run.log
+          echo "PROBE_EXIT=${PIPESTATUS[0]}" | tee -a probe-run.log
+          ls -la out || true
+          exit 0
+
+      - name: Upload result
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: probe-result
+          path: |
+            out/*.result.age
+            probe-run.log
+          if-no-files-found: warn
