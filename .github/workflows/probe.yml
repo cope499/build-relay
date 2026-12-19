@@ -14,13 +14,8 @@ jobs:
       - name: Install tools
         run: brew install age xcodegen
 
-      - name: Select newest Xcode
+      - name: Show Xcode (image default, same as the app build)
         run: |
-          NEWEST=$(ls -d /Applications/Xcode_*.app 2>/dev/null | sort -V | tail -1)
-          if [ -n "$NEWEST" ]; then
-            echo "Selecting $NEWEST"
-            sudo xcode-select -s "$NEWEST"
-          fi
           xcodebuild -version
           xcrun simctl list devices available | grep -i iphone | head -20
 
