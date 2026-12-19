@@ -1,6 +1,8 @@
 name: Render Probe
 
 on:
+  push:
+    branches: [probe]
   workflow_dispatch:
 
 jobs:
