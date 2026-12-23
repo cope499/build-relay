@@ -2,7 +2,7 @@ name: Render Probe Batch
 
 on:
   push:
-    branches: [probe-batch]
+    branches: [probe-batch, probe-batch-test]
   workflow_dispatch:
 
 jobs:
@@ -32,6 +32,12 @@ jobs:
           rm -f batch-payload.tar.gz batch-payload.age
           ls Sources Tools/RenderProbe
 
+      - name: Restore built app cache
+        uses: actions/cache@v4
+        with:
+          path: build-cache
+          key: renderprobe-app-v1-${{ hashFiles('Sources/**', 'Tools/**') }}
+
       - name: Pick simulator device
         run: |
           if xcrun simctl list devices available | grep -q "iPhone 17 Pro"; then
@@ -46,6 +52,7 @@ jobs:
       - name: Run probe batch
         env:
           AGE_RECIPIENT: age1cs5j0c3pndf39cqyrdpxkqphvewk64ex23efh2kn80ehra4z73dsdkhmju
+          PROBE_BUILD_CACHE: ${{ github.workspace }}/build-cache
         run: |
           set +e
           bash Tools/RenderProbe/run-batch.sh case-batch.age "$AGE_KEYFILE" "$AGE_RECIPIENT" "$PWD/out" 2>&1 | tee probe-batch.log
