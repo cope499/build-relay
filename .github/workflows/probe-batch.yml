@@ -1,0 +1,65 @@
+name: Render Probe Batch
+
+on:
+  push:
+    branches: [probe-batch]
+  workflow_dispatch:
+
+jobs:
+  probe-batch:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install tools
+        run: brew install age xcodegen
+
+      - name: Show Xcode (image default, same as the app build)
+        run: |
+          xcodebuild -version
+          xcrun simctl list devices available | grep -i iphone | head -20
+
+      - name: Decrypt payload
+        env:
+          AGE_PRIVATE_KEY: ${{ secrets.AGE_PRIVATE_KEY }}
+        run: |
+          KEYFILE="$RUNNER_TEMP/age-key.txt"
+          chmod 600 "$KEYFILE" 2>/dev/null || true
+          printf '%s' "$AGE_PRIVATE_KEY" > "$KEYFILE"
+          echo "AGE_KEYFILE=$KEYFILE" >> "$GITHUB_ENV"
+          age -d -i "$KEYFILE" -o batch-payload.tar.gz batch-payload.age
+          tar -xzf batch-payload.tar.gz
+          rm -f batch-payload.tar.gz batch-payload.age
+          ls Sources Tools/RenderProbe
+
+      - name: Pick simulator device
+        run: |
+          if xcrun simctl list devices available | grep -q "iPhone 17 Pro"; then
+            echo "PROBE_DEVICE=iPhone 17 Pro" >> "$GITHUB_ENV"
+          elif xcrun simctl list devices available | grep -q "iPhone 16 Pro"; then
+            echo "PROBE_DEVICE=iPhone 16 Pro" >> "$GITHUB_ENV"
+          else
+            echo "No 1206x2622 Pro simulator available" >&2
+            exit 1
+          fi
+
+      - name: Run probe batch
+        env:
+          AGE_RECIPIENT: age1cs5j0c3pndf39cqyrdpxkqphvewk64ex23efh2kn80ehra4z73dsdkhmju
+        run: |
+          set +e
+          bash Tools/RenderProbe/run-batch.sh case-batch.age "$AGE_KEYFILE" "$AGE_RECIPIENT" "$PWD/out" 2>&1 | tee probe-batch.log
+          echo "BATCH_EXIT=${PIPESTATUS[0]}" | tee -a probe-batch.log
+          ls -la out || true
+          exit 0
+
+      - name: Upload result
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: probe-batch-result
+          path: |
+            out/*.result.age
+            out/batch-status.json
+            probe-batch.log
+          if-no-files-found: warn
