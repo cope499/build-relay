@@ -61,5 +61,6 @@ jobs:
           path: |
             out/*.result.age
             out/batch-status.json
+            out/batch-timing.json
             probe-batch.log
           if-no-files-found: warn
