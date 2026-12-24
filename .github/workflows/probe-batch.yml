@@ -2,7 +2,7 @@ name: Render Probe Batch
 
 on:
   push:
-    branches: [probe-batch]
+    branches: [probe-batch, 'probe-batch-p*']
   workflow_dispatch:
 
 jobs:
