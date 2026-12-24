@@ -45,6 +45,7 @@ jobs:
 
       - name: Run probe batch
         env:
+          PROBE_SOURCE: "44c8e5ecc"
           AGE_RECIPIENT: age1cs5j0c3pndf39cqyrdpxkqphvewk64ex23efh2kn80ehra4z73dsdkhmju
         run: |
           set +e
