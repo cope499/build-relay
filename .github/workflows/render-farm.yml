@@ -1,0 +1,61 @@
+name: Render Farm
+
+# farm.py が作って render-farm ブランチへ送る。手で編集しない。
+on:
+  push:
+    branches: [render-farm]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - id: image
+        run: echo "v=$ImageOS-$ImageVersion" >> "$GITHUB_OUTPUT"
+      - id: kept
+        uses: actions/cache@v4
+        with:
+          path: app.age
+          key: app-${{ steps.image.outputs.v }}-${{ hashFiles('source.id') }}
+      - if: steps.kept.outputs.cache-hit != 'true'
+        env:
+          AGE_PRIVATE_KEY: ${{ secrets.AGE_PRIVATE_KEY }}
+          RESULT_TO: age1pq1u37teyjzg3fkr2t8zvzfxy6gwwru3ayfv8d8zcnkufh8gt95njvea0f2wkqdzyr69p340g6qlz4udqxhfjy92g94vzmwnvsydvm5007kqu79ysdm0xwg09pvhj6ug2h8dnvm2kew5ry4hj6e4aqhytr9n372fpu8a08n84m4cngxh3sufd5dg5x2vpp4neramzarrdg6cptt8dlqqx80zen52h78e4jk080xwuxssatw2kqgevst6vac3flp3wgptgpy4prnjg5mh4hjyedysjwqkffhczsc4dvu3uazvggufvgjv3gclr9gjzspwczp2snfg93rx6lp7uwdglwrwlsnegmjvvef6pmrw698u9e8jgxm87ms3r9dq4af5uejyv55783fp37602me5yz40j6j2uc4puxyjd0z5ns5gp56gjkyudjysyw947gph9wnw8qrqu4h8vzevlasymwp08ar42mht6nqmaejr52n50qus30sygkjlcxrkwzk9hduw7ccsw67vdse4hzrrp28fg3cf0mwcwcm3jex657dlwzff0hctp23vxx4njpkvwe6ktj3650ccz4x3fqr6wegdy4dq6g27r6zs68xgvq9yclpdxmk39js3u7hntqafs5pmjrm4k7dshyukxtyxxe9weqpvs60yqahyc5uq8kh8ucdpv7n6p50lvgmfk5rcfpfegytfzh426pf0lqufcry87g6gty5fg6c0xs3u7z7vlcedz8jzvh2r9ld9wk99zya7jvc4dt6pmt9c8lyexytrg2z5nzxuxtm25v3z8sxtsp2ngqn3kcn2ey6c5dwshe7fzgv6wxfufdmrnltdp0y3warkpm6q635lfzspz7utxcfs4l4z6880uvzlkgp7nfpjw5v9na2c6dmjxvjtlypvnfn57tve8mrazrhef4aqygsc8she887c92apsfvf5tvhrnsdtwy8cp4cps7yuzxgyshv0dje9mzw3q98s59rpj0hfwxg7ng76u4zc2cwpu33g89gkxq2rd3nrjt2xgdf2vk53zmjasc02qsghjr883s2fxamxpf7np0ccvyklxpy032xpgkyjanexc3w422qhkgc8r2gevxlz8e76ad8gum2dx8rdf72czjd90euaukd0grcw08tes84jy0mjq8wryu9ns623h43cy4fguymdhlgf4g44nszulp88p6cev0zq8lv6fnpur24s6kkq9p9t8ynr8ljkc62f4cga23qsujrx94jkq3y5q6wwa8zdlevze6wgm77zfklpqp6kdxpmzts77chq35539m6esenzjyes9fge954j303famt7uwfwp6t4ph4cesc690mvmwye4n054uc0f4wnyhznpjmfkyvaa2frtkde6vnma09ru47dvrhunftgky4p8mqnjpq2mgswuyjkpfhl6ujmr98rvvfgxl7j2c3394qkr2h7784x7prwsuz9dk2wvmn8ymtv8e03tzp3hgqytpeuzl54scdp9qvmhuvyk02fp5k8phrtkplr9g96qeqyxhdfe7teyskq4xw7xtrd4astylchrz56fpgnmzckvp34lwegnlhyrgfg9dywqfhfl2cq2dtr5pnrxd9hq03qzznaa3cd3tqcsgz6p3njq6myrrhrctyaf35eepzzmwg9evtgn8se8e24hh02yps6nlwjj09945nvk69y6gyppu7x3phq6fnu2k3ugc40erpzmlajhk94ezq028sg4rw57akyp967mdv6mrgju64whk49avgqsqxu8cze4mdsgxl0nncfjjz8jfd2h7ty7xe57ttsjg577kqqypkp6sdxz6kf6n3cf0tud6tm95ktp0kzca4eacjnc6acjygv2fa9h3wpnsl8kj9phg2ee5e8nkv29w4fjg7q3dujle8j43puzm2wuj50gjqgufylkd
+        run: brew install --quiet age xcodegen && bash farm-build.sh
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: build-log, path: build-log.age, if-no-files-found: ignore, retention-days: 3 }
+      - uses: actions/upload-artifact@v4
+        with: { name: app, path: app.age, if-no-files-found: error, retention-days: 3, compression-level: 0 }
+
+  render:
+    needs: build
+    runs-on: macos-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      max-parallel: 5
+      matrix:
+        shard: [0]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: app }
+      - env:
+          AGE_PRIVATE_KEY: ${{ secrets.AGE_PRIVATE_KEY }}
+          RESULT_TO: age1pq1u37teyjzg3fkr2t8zvzfxy6gwwru3ayfv8d8zcnkufh8gt95njvea0f2wkqdzyr69p340g6qlz4udqxhfjy92g94vzmwnvsydvm5007kqu79ysdm0xwg09pvhj6ug2h8dnvm2kew5ry4hj6e4aqhytr9n372fpu8a08n84m4cngxh3sufd5dg5x2vpp4neramzarrdg6cptt8dlqqx80zen52h78e4jk080xwuxssatw2kqgevst6vac3flp3wgptgpy4prnjg5mh4hjyedysjwqkffhczsc4dvu3uazvggufvgjv3gclr9gjzspwczp2snfg93rx6lp7uwdglwrwlsnegmjvvef6pmrw698u9e8jgxm87ms3r9dq4af5uejyv55783fp37602me5yz40j6j2uc4puxyjd0z5ns5gp56gjkyudjysyw947gph9wnw8qrqu4h8vzevlasymwp08ar42mht6nqmaejr52n50qus30sygkjlcxrkwzk9hduw7ccsw67vdse4hzrrp28fg3cf0mwcwcm3jex657dlwzff0hctp23vxx4njpkvwe6ktj3650ccz4x3fqr6wegdy4dq6g27r6zs68xgvq9yclpdxmk39js3u7hntqafs5pmjrm4k7dshyukxtyxxe9weqpvs60yqahyc5uq8kh8ucdpv7n6p50lvgmfk5rcfpfegytfzh426pf0lqufcry87g6gty5fg6c0xs3u7z7vlcedz8jzvh2r9ld9wk99zya7jvc4dt6pmt9c8lyexytrg2z5nzxuxtm25v3z8sxtsp2ngqn3kcn2ey6c5dwshe7fzgv6wxfufdmrnltdp0y3warkpm6q635lfzspz7utxcfs4l4z6880uvzlkgp7nfpjw5v9na2c6dmjxvjtlypvnfn57tve8mrazrhef4aqygsc8she887c92apsfvf5tvhrnsdtwy8cp4cps7yuzxgyshv0dje9mzw3q98s59rpj0hfwxg7ng76u4zc2cwpu33g89gkxq2rd3nrjt2xgdf2vk53zmjasc02qsghjr883s2fxamxpf7np0ccvyklxpy032xpgkyjanexc3w422qhkgc8r2gevxlz8e76ad8gum2dx8rdf72czjd90euaukd0grcw08tes84jy0mjq8wryu9ns623h43cy4fguymdhlgf4g44nszulp88p6cev0zq8lv6fnpur24s6kkq9p9t8ynr8ljkc62f4cga23qsujrx94jkq3y5q6wwa8zdlevze6wgm77zfklpqp6kdxpmzts77chq35539m6esenzjyes9fge954j303famt7uwfwp6t4ph4cesc690mvmwye4n054uc0f4wnyhznpjmfkyvaa2frtkde6vnma09ru47dvrhunftgky4p8mqnjpq2mgswuyjkpfhl6ujmr98rvvfgxl7j2c3394qkr2h7784x7prwsuz9dk2wvmn8ymtv8e03tzp3hgqytpeuzl54scdp9qvmhuvyk02fp5k8phrtkplr9g96qeqyxhdfe7teyskq4xw7xtrd4astylchrz56fpgnmzckvp34lwegnlhyrgfg9dywqfhfl2cq2dtr5pnrxd9hq03qzznaa3cd3tqcsgz6p3njq6myrrhrctyaf35eepzzmwg9evtgn8se8e24hh02yps6nlwjj09945nvk69y6gyppu7x3phq6fnu2k3ugc40erpzmlajhk94ezq028sg4rw57akyp967mdv6mrgju64whk49avgqsqxu8cze4mdsgxl0nncfjjz8jfd2h7ty7xe57ttsjg577kqqypkp6sdxz6kf6n3cf0tud6tm95ktp0kzca4eacjnc6acjygv2fa9h3wpnsl8kj9phg2ee5e8nkv29w4fjg7q3dujle8j43puzm2wuj50gjqgufylkd
+          SHARD: ${{ matrix.shard }}
+        run: brew install --quiet age && bash farm-shard.sh
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: results-${{ matrix.shard }}
+          path: out/*
+          if-no-files-found: error
+          retention-days: 3
+          compression-level: 0
+          overwrite: true
