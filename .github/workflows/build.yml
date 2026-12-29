@@ -1,32 +1,115 @@
 name: Build & TestFlight
 
-# ship.py --listing が build.yml として置く。組み立てはしない。App Store Connect の下書きの欄を読み、空いている所だけを埋める。
 on:
   push:
     branches: [filpan]
+  workflow_dispatch:
 
 jobs:
-  listing:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
+  build:
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Install age
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq age
-      - name: Drafts
+
+      - name: Install tools
+        run: brew install age xcodegen
+
+      - name: Decrypt payload
         env:
           AGE_PRIVATE_KEY: ${{ secrets.AGE_PRIVATE_KEY }}
-          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
-          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
-          ASC_KEY_CONTENT: ${{ secrets.ASC_KEY_CONTENT }}
-          APP_ID: "6849076594"
         run: |
           KEYFILE="$(mktemp)"
           chmod 600 "$KEYFILE"
           printf '%s' "$AGE_PRIVATE_KEY" > "$KEYFILE"
-          mkdir box
-          age -d -i "$KEYFILE" payload.age | tar -xz -C box
+          age -d -i "$KEYFILE" -o payload.tar.gz payload.age
           rm -f "$KEYFILE"
-          unset AGE_PRIVATE_KEY
-          cp deliver.py box/deliver.py
-          python3 -u box/listing.py box/listing.json
+          tar -xzf payload.tar.gz
+          rm -f payload.tar.gz payload.age
+
+      - name: Generate project
+        run: xcodegen generate
+
+      - name: Set up App Store Connect API key
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_KEY_CONTENT: ${{ secrets.ASC_KEY_CONTENT }}
+        run: |
+          mkdir -p "$HOME/private_keys"
+          echo "$ASC_KEY_CONTENT" | base64 --decode > "$HOME/private_keys/AuthKey_${ASC_KEY_ID}.p8"
+
+      # ここでは署名しない。毎回まっさらな Mac なので、自動署名にすると開発用の証明書を1枚ずつ作り、
+      # 上限に達して組み立てが止まる（ビルド1245）。署名は次の書き出しで、配布用のものを1回だけ付ける。
+      - name: Archive (unsigned)
+        env:
+          ASC_TEAM_ID: ${{ secrets.ASC_TEAM_ID }}
+        run: |
+          BUILD_NO=$(( ${{ github.run_number }} + 1000 ))
+          xcodebuild -quiet \
+            -project SpeedVolume.xcodeproj \
+            -scheme Filpan \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$PWD/build/Filpan.xcarchive" \
+            CURRENT_PROJECT_VERSION=$BUILD_NO \
+            CODE_SIGNING_ALLOWED=NO \
+            DEVELOPMENT_TEAM="$ASC_TEAM_ID" \
+            archive
+
+      - name: Export IPA (signed for distribution)
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_TEAM_ID: ${{ secrets.ASC_TEAM_ID }}
+        run: |
+          cat > ExportOptions.plist <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key>
+            <string>app-store-connect</string>
+            <key>teamID</key>
+            <string>${ASC_TEAM_ID}</string>
+            <key>signingStyle</key>
+            <string>automatic</string>
+            <key>stripSwiftSymbols</key>
+            <true/>
+            <key>manageAppVersionAndBuildNumber</key>
+            <false/>
+          </dict>
+          </plist>
+          PLIST
+          xcodebuild -quiet -exportArchive \
+            -archivePath "$PWD/build/Filpan.xcarchive" \
+            -exportPath "$PWD/build/export" \
+            -exportOptionsPlist ExportOptions.plist \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$HOME/private_keys/AuthKey_${ASC_KEY_ID}.p8" \
+            -authenticationKeyID "$ASC_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID"
+
+      - name: Upload to TestFlight
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        run: |
+          IPA=$(ls build/export/*.ipa | head -1)
+          echo "Uploading $IPA"
+          xcrun altool --upload-app -f "$IPA" --type ios \
+            --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID"
+
+  # アップロードだけでは誰にも届かない。処理が済むのを待ち、内部グループへ入れ、テスト中になるまで見届ける。
+  deliver:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - name: Deliver to internal testers
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_CONTENT: ${{ secrets.ASC_KEY_CONTENT }}
+          APP_ID: "6849076594"
+          GROUP: Internal Testers
+        run: python3 -u deliver.py $(( ${{ github.run_number }} + 1000 ))
