@@ -18,4 +18,4 @@ jobs:
           ASC_KEY_CONTENT: ${{ secrets.ASC_KEY_CONTENT }}
           APP_ID: "6849076594"
           GROUP: Internal Testers
-        run: python3 -u deliver.py 1973
+        run: python3 -u deliver.py 1982
